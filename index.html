@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a6e5c">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/logo.png" type="image/png">
+<link rel="apple-touch-icon" href="/logo.png">
+<title>Flipbot</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f5f1;--card:#fff;--text:#1d1d1b;--muted:#6b6a65;--accent:#0a6e5c;--accentText:#fff;--border:#dcdad2}
+@media(prefers-color-scheme:dark){:root{--bg:#141413;--card:#1f1f1d;--text:#f0efe9;--muted:#9a988f;--accent:#3fc3a6;--accentText:#08201a;--border:#35342f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:520px;margin:auto;padding:24px 16px calc(28px + env(safe-area-inset-bottom))}
+h1{font-size:27px;margin:0 0 3px}.sub{color:var(--muted);margin:0 0 20px;font-size:15px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin:0 0 14px}
+h2{font-size:15px;margin:0 0 12px}.field{margin:0 0 12px}.field label{display:block;font-size:13px;color:var(--muted);margin:0 0 5px}
+input,select{width:100%;font:inherit;font-size:17px;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);min-width:0}
+input[type=number]{font-variant-numeric:tabular-nums}
+.opts{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}.opts label{font-size:13px;border:1px solid var(--border);border-radius:999px;padding:8px 11px;color:var(--muted)}
+.opts input{width:auto;display:none}.opts label:has(input:checked){background:var(--accent);color:var(--accentText);border-color:var(--accent)}
+button,.button{display:block;width:100%;font:600 16px system-ui;padding:13px;border:0;border-radius:11px;background:var(--accent);color:var(--accentText);text-align:center;text-decoration:none;cursor:pointer}
+.secondary{background:transparent;color:var(--accent);border:1px solid var(--accent);margin-top:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.result{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px}.result span{display:block;font-size:12px;color:var(--muted)}.result strong{font-size:20px;font-variant-numeric:tabular-nums}
+.recent a{display:block;padding:11px 12px;margin:7px 0;background:var(--bg);border:1px solid var(--border);border-radius:10px;color:var(--text);text-decoration:none}
+.tip{font-size:12px;color:var(--muted);line-height:1.45;margin:12px 2px 0}.install{display:none;margin-bottom:14px}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:3px}.brand img{width:64px;height:64px;border-radius:16px;flex:none}.brand h1{margin:0}.brand .sub{margin:0 0 20px}
+@media(min-width:430px){.grid.three{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<header class="brand"><img src="/logo.png" alt="Deal Monkey logo"><div><h1>Flipbot</h1></div></header>
+<p class="sub">Find what items actually sold for on eBay.</p>
+<button id="installBtn" class="install">Install Flipbot</button>
+
+<section class="card">
+<h2>eBay sold search</h2>
+<div class="field"><label for="q">What are you researching?</label><input id="q" type="search" placeholder="e.g. Pyrex butterprint bowl" autocomplete="off" enterkeyhint="search"></div>
+<div class="opts">
+<label><input type="radio" name="cond" value="" checked>Any condition</label>
+<label><input type="radio" name="cond" value="1000">New</label>
+<label><input type="radio" name="cond" value="3000">Used</label>
+</div>
+<button id="go">Show sold listings on eBay</button>
+<div id="recentWrap" hidden><h2 style="margin-top:18px">Recent searches</h2><div class="recent" id="recent"></div></div>
+<p class="tip">eBay opens in a new page. Compare several recent sales and similar condition/variants; asking prices are not sold prices.</p>
+</section>
+
+<section class="card">
+<h2>Quick profit calculator</h2>
+<div class="field"><label for="cat">Category</label><select id="cat">
+<option value="13.6" selected>Most items — knives, pedals, amps, plates, collectibles</option>
+<option value="6.7">Guitars &amp; basses</option>
+<option value="15">Jewelry &amp; watches</option>
+<option value="15.3">Books, movies &amp; music</option>
+<option value="13.25">Coins, trading cards &amp; comics</option>
+</select></div>
+<div class="grid">
+<div class="field"><label for="cost">Item cost ($)</label><input id="cost" type="number" min="0" step=".01" value="5"></div>
+<div class="field"><label for="sale">Expected sale ($)</label><input id="sale" type="number" min="0" step=".01" value="30"></div>
+<div class="field"><label for="shipIn">Shipping you pay ($)</label><input id="shipIn" type="number" min="0" step=".01" value="0"></div>
+<div class="field"><label for="shipOut">Shipping charged to buyer ($)</label><input id="shipOut" type="number" min="0" step=".01" value="0"></div>
+<div class="field"><label for="fee">Estimated eBay fee (%)</label><input id="fee" type="number" min="0" max="100" step=".01" value="13.6"></div>
+<div class="field"><label for="other">Other costs ($)</label><input id="other" type="number" min="0" step=".01" value="0"></div>
+</div>
+<div class="grid three">
+<div class="result"><span>Estimated fees</span><strong id="fees">$0.00</strong></div>
+<div class="result"><span>Estimated profit</span><strong id="profit">$0.00</strong></div>
+<div class="result"><span>Return on item cost</span><strong id="roi">0%</strong></div>
+</div>
+<p class="tip">Fees = category rate on the sale price plus shipping charged to buyer, + $0.40 per order ($0.30 on orders of $10 or less). eBay also charges the rate on sales tax — not included here. Rate drops to 2.35% on the part of a sale over $7,500. Rates checked Dec 2026; eBay changes them from time to time.</p>
+</section>
+
+<section class="card">
+<h2>Identify an item with Google Lens</h2>
+<p class="tip" style="margin-top:0">Free photo identification: open Google Lens, take or upload a picture, then copy useful brand/model keywords into the eBay search above. This step happens in Google Lens, not inside this app.</p>
+<a class="button secondary" href="https://lens.google.com/" target="_blank" rel="noopener">Open Google Lens</a>
+</section>
+<p class="tip">Your recent searches and calculator entries stay on this device. This app does not send them to a server.</p>
+</main>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const q=$('q'),list=$('recent'),wrap=$('recentWrap');
+let recents=[];try{recents=JSON.parse(localStorage.getItem('soldCompsRecents')||'[]')}catch(e){}
+function url(term,condition){
+ let u='https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(term)+'&LH_Sold=1&LH_Complete=1&_sop=13';
+ if(condition)u+='&LH_ItemCondition='+condition;
+ return u;
+}
+function render(){
+ list.replaceChildren();wrap.hidden=!recents.length;
+ recents.forEach(term=>{const a=document.createElement('a');a.textContent=term;a.href=url(term,'');a.target='_blank';a.rel='noopener';list.append(a)});
+}
+function search(){
+ const term=q.value.trim();if(!term){q.focus();return}
+ const condition=document.querySelector('input[name=cond]:checked').value;
+ recents=[term,...recents.filter(x=>x.toLowerCase()!==term.toLowerCase())].slice(0,8);
+ try{localStorage.setItem('soldCompsRecents',JSON.stringify(recents))}catch(e){}
+ render();window.open(url(term,condition),'_blank','noopener');
+}
+$('go').addEventListener('click',search);
+q.addEventListener('keydown',e=>{if(e.key==='Enter')search()});
+render();
+
+const ids=['cost','sale','shipIn','shipOut','fee','other'];
+function num(id){const n=parseFloat($(id).value);return Number.isFinite(n)?n:0}
+function money(n){return n.toLocaleString('en-US',{style:'currency',currency:'USD'})}
+function calc(){
+ const cost=num('cost'),sale=num('sale'),shipIn=num('shipIn'),shipOut=num('shipOut'),feeRate=num('fee')/100,other=num('other');
+ const base=sale+shipOut;
+ const pct=Math.min(base,7500)*feeRate+Math.max(0,base-7500)*0.0235;
+ const perOrder=base>10?0.40:base>0?0.30:0;
+ const fees=Math.max(0,pct+perOrder);
+ const profit=sale+shipOut-cost-shipIn-other-fees;
+ $('fees').textContent=money(fees);$('profit').textContent=money(profit);
+ $('roi').textContent=cost>0?(profit/cost*100).toFixed(1)+'%':'—';
+}
+ids.forEach(id=>$(id).addEventListener('input',calc));
+const cat=$('cat');
+cat.addEventListener('change',()=>{ $('fee').value=cat.value; calc(); });
+calc();
+
+let deferredPrompt=null;
+const installBtn=$('installBtn');
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;installBtn.style.display='block'});
+installBtn.addEventListener('click',async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;installBtn.style.display='none'});
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}))}
+})();
+</script>
+</body>
+</html>
