@@ -21,11 +21,19 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .opts{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}.opts label{font-size:13px;border:1px solid var(--border);border-radius:999px;padding:8px 11px;color:var(--muted)}
 .opts input{width:auto;display:none}.opts label:has(input:checked){background:var(--accent);color:var(--accentText);border-color:var(--accent)}
 button,.button{display:block;width:100%;font:600 16px system-ui;padding:13px;border:0;border-radius:11px;background:var(--accent);color:var(--accentText);text-align:center;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
 .secondary{background:transparent;color:var(--accent);border:1px solid var(--accent);margin-top:8px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.result{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px}.result span{display:block;font-size:12px;color:var(--muted)}.result strong{font-size:20px;font-variant-numeric:tabular-nums}
 .recent a{display:block;padding:11px 12px;margin:7px 0;background:var(--bg);border:1px solid var(--border);border-radius:10px;color:var(--text);text-decoration:none}
 .tip{font-size:12px;color:var(--muted);line-height:1.45;margin:12px 2px 0}.install{display:none;margin-bottom:14px}
 .brand{display:flex;align-items:center;gap:14px;margin-bottom:3px}.brand img{width:64px;height:64px;border-radius:16px;flex:none}.brand h1{margin:0}.brand .sub{margin:0 0 20px}
+.statline{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 12px}.statline .result{flex:1;min-width:90px}
+.sale{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--border);align-items:flex-start}
+.sale:first-of-type{border-top:0}
+.sale img{width:64px;height:64px;object-fit:cover;border-radius:8px;flex:none;background:var(--bg)}
+.sale .sbody{min-width:0;flex:1}.sale .stitle{font-size:14px;line-height:1.3;display:block;color:var(--text);text-decoration:none}.sale .smeta{font-size:12px;color:var(--muted);margin-top:3px}.sale .sprice{font-size:16px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.status{font-size:13px;color:var(--muted);margin:10px 2px 0;line-height:1.45}
+.error{color:#b3261e}
 @media(min-width:430px){.grid.three{grid-template-columns:repeat(3,1fr)}}
 </style>
 </head>
@@ -40,12 +48,22 @@ button,.button{display:block;width:100%;font:600 16px system-ui;padding:13px;bor
 <div class="field"><label for="q">What are you researching?</label><input id="q" type="search" placeholder="e.g. Pyrex butterprint bowl" autocomplete="off" enterkeyhint="search"></div>
 <div class="opts">
 <label><input type="radio" name="cond" value="" checked>Any condition</label>
-<label><input type="radio" name="cond" value="1000">New</label>
-<label><input type="radio" name="cond" value="3000">Used</label>
+<label><input type="radio" name="cond" value="new">New</label>
+<label><input type="radio" name="cond" value="used">Used</label>
 </div>
-<button id="go">Show sold listings on eBay</button>
+<button id="go">Show sold prices</button>
+<p class="status" id="status" hidden></p>
+<div id="results" hidden>
+<div class="statline">
+<div class="result"><span>Median sold</span><strong id="med">$—</strong></div>
+<div class="result"><span>Typical range</span><strong id="rng">—</strong></div>
+<div class="result"><span>Sales shown</span><strong id="cnt">—</strong></div>
+</div>
+<div id="sales"></div>
+<a class="button secondary" id="ebayLink" target="_blank" rel="noopener">See all sold on eBay</a>
+</div>
 <div id="recentWrap" hidden><h2 style="margin-top:18px">Recent searches</h2><div class="recent" id="recent"></div></div>
-<p class="tip">eBay opens in a new page. Compare several recent sales and similar condition/variants; asking prices are not sold prices.</p>
+<p class="tip">Prices come from recent eBay sold listings. Compare several sales and similar condition/variants; asking prices are not sold prices.</p>
 </section>
 
 <section class="card">
@@ -73,36 +91,109 @@ button,.button{display:block;width:100%;font:600 16px system-ui;padding:13px;bor
 <p class="tip">Fees = category rate on the sale price plus shipping charged to buyer, + $0.40 per order ($0.30 on orders of $10 or less). eBay also charges the rate on sales tax — not included here. Rate drops to 2.35% on the part of a sale over $7,500. Rates checked Dec 2026; eBay changes them from time to time.</p>
 </section>
 
-<p class="tip">Your recent searches and calculator entries stay on this device. This app does not send them to a server.</p>
+<p class="tip">Your recent searches and calculator entries stay on this device. Sold searches go through a small proxy that holds the search key — no personal data is sent with them.</p>
 </main>
 <script>
 (function(){
 const $=id=>document.getElementById(id);
-const q=$('q'),list=$('recent'),wrap=$('recentWrap');
+// Set by deploy: the Cloudflare Worker URL, e.g. https://flipbot-sold-proxy.<subdomain>.workers.dev
+const PROXY_URL="https://flipbot-sold-proxy.dray1365.workers.dev";
+const q=$('q'),list=$('recent'),wrap=$('recentWrap'),go=$('go'),statusEl=$('status'),resultsEl=$('results'),salesEl=$('sales');
 let recents=[];try{recents=JSON.parse(localStorage.getItem('soldCompsRecents')||'[]')}catch(e){}
-function url(term,condition){
- let u='https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(term)+'&LH_Sold=1&LH_Complete=1&_sop=13';
- if(condition)u+='&LH_ItemCondition='+condition;
- return u;
+function ebayUrl(term){
+ return 'https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent(term)+'&LH_Sold=1&LH_Complete=1&_sop=13';
+}
+function money(n){return n.toLocaleString('en-US',{style:'currency',currency:'USD'})}
+function showStatus(msg,isErr){
+ statusEl.hidden=false;statusEl.textContent=msg;statusEl.classList.toggle('error',!!isErr);
+}
+function condMatch(cond,condition){
+ if(!cond)return true;
+ const c=(condition||'').toLowerCase();
+ if(cond==='new')return c.indexOf('new')!==-1;
+ if(cond==='used')return c.indexOf('used')!==-1||c.indexOf('pre-owned')!==-1||c.indexOf('preowned')!==-1;
+ return true;
+}
+function quantile(sorted,p){
+ if(!sorted.length)return null;
+ const i=(sorted.length-1)*p, lo=Math.floor(i), hi=Math.ceil(i);
+ return sorted[lo]+(sorted[hi]-sorted[lo])*(i-lo);
+}
+function renderResults(term,condition,data){
+ const items=(data.items||[]).map(it=>({
+  title:it.title||'',
+  price:parseFloat(it.soldPrice),
+  url:it.url||ebayUrl(term),
+  date:it.endedAt||'',
+  condition:it.condition||'',
+  thumb:it.thumbnailUrl||'',
+  ship:parseFloat(it.shippingPrice)||0
+ })).filter(it=>Number.isFinite(it.price)&&condMatch(condition,it.condition));
+ salesEl.replaceChildren();
+ if(!items.length){
+  resultsEl.hidden=true;
+  showStatus('No sold listings found for that search'+(condition?' in '+condition+' condition':'')+'. Try a broader keyword, or check eBay directly.',false);
+  return;
+ }
+ const prices=items.map(it=>it.price).sort((a,b)=>a-b);
+ const med=quantile(prices,0.5), p25=quantile(prices,0.25), p75=quantile(prices,0.75);
+ $('med').textContent=money(med);
+ $('rng').textContent=money(p25)+' – '+money(p75);
+ $('cnt').textContent=items.length+' of '+(data.totalItems||items.length);
+ items.slice(0,10).forEach(it=>{
+  const row=document.createElement('div');row.className='sale';
+  if(it.thumb){const img=document.createElement('img');img.src=it.thumb;img.alt='';img.loading='lazy';row.appendChild(img);}
+  const body=document.createElement('div');body.className='sbody';
+  const a=document.createElement('a');a.className='stitle';a.textContent=it.title;a.href=it.url;a.target='_blank';a.rel='noopener';
+  const meta=document.createElement('div');meta.className='smeta';
+  meta.textContent=[it.date,it.condition,it.ship?('ship '+money(it.ship)):''].filter(Boolean).join(' · ');
+  body.appendChild(a);body.appendChild(meta);row.appendChild(body);
+  const pr=document.createElement('div');pr.className='sprice';pr.textContent=money(it.price);row.appendChild(pr);
+  salesEl.appendChild(row);
+ });
+ $('ebayLink').href=ebayUrl(term);
+ resultsEl.hidden=false;
+ statusEl.hidden=true;
 }
 function render(){
  list.replaceChildren();wrap.hidden=!recents.length;
- recents.forEach(term=>{const a=document.createElement('a');a.textContent=term;a.href=url(term,'');a.target='_blank';a.rel='noopener';list.append(a)});
+ recents.forEach(term=>{const a=document.createElement('a');a.textContent=term;a.href='#';a.addEventListener('click',e=>{e.preventDefault();q.value=term;search();});list.append(a)});
 }
-function search(){
+async function search(){
  const term=q.value.trim();if(!term){q.focus();return}
  const condition=document.querySelector('input[name=cond]:checked').value;
  recents=[term,...recents.filter(x=>x.toLowerCase()!==term.toLowerCase())].slice(0,8);
  try{localStorage.setItem('soldCompsRecents',JSON.stringify(recents))}catch(e){}
- render();window.open(url(term,condition),'_blank','noopener');
+ render();
+ go.disabled=true;go.textContent='Searching sold listings…';
+ resultsEl.hidden=true;showStatus('Checking recent eBay sales…',false);
+ try{
+  const res=await fetch(PROXY_URL+'/sold?q='+encodeURIComponent(term)+'&count=25',{headers:{Accept:'application/json'}});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok){
+   const msg=data&&data.error?data.error:'Search came back with an error.';
+   showStatus(msg+' You can still check eBay directly below.',true);
+   resultsEl.hidden=false;$('sales').replaceChildren();
+   $('med').textContent='$—';$('rng').textContent='—';$('cnt').textContent='—';
+   $('ebayLink').href=ebayUrl(term);
+   return;
+  }
+  renderResults(term,condition,data);
+ }catch(e){
+  showStatus('Could not reach the sold search right now. You can still check eBay directly below.',true);
+  resultsEl.hidden=false;$('sales').replaceChildren();
+  $('med').textContent='$—';$('rng').textContent='—';$('cnt').textContent='—';
+  $('ebayLink').href=ebayUrl(term);
+ }finally{
+  go.disabled=false;go.textContent='Show sold prices';
+ }
 }
-$('go').addEventListener('click',search);
+go.addEventListener('click',search);
 q.addEventListener('keydown',e=>{if(e.key==='Enter')search()});
 render();
 
 const ids=['cost','sale','shipIn','shipOut','fee','other'];
 function num(id){const n=parseFloat($(id).value);return Number.isFinite(n)?n:0}
-function money(n){return n.toLocaleString('en-US',{style:'currency',currency:'USD'})}
 function calc(){
  const cost=num('cost'),sale=num('sale'),shipIn=num('shipIn'),shipOut=num('shipOut'),feeRate=num('fee')/100,other=num('other');
  const base=sale+shipOut;
